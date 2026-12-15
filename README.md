@@ -294,8 +294,6 @@ npx browserify analytics/index.ts -p [ tsify ] --standalone rudderTyper >  rudde
 </script>
 ```
 
-See the [sample application](https://github.com/rudderlabs/rudder-typer/tree/develop/examples/js-cdn-typescript) for reference.
-
 #### 2. Using NPM
 
 Import the RudderTyper-generated client and make the calls if your framework supports them.
@@ -325,8 +323,6 @@ Note the following:
 
 - Remember to replace `WRITE_KEY` and `DATA_PLANE_URL` in the above snippet with the write key of your JavaScript source and the data plane URL respectively.
 - Run `npx rudder-typer` to regenerate your RudderTyper client every time you update your tracking plan.
-
-See the [sample application](https://github.com/rudderlabs/rudder-typer/tree/develop/examples/js-npm-typescript) for reference.
 
 ### RudderStack Node.js SDK
 
