@@ -185,6 +185,26 @@ export function getTraitsSchema(event: Schema): ObjectTypeSchema {
   };
 }
 
+// commentSafe makes tracking-plan text safe to write inside a generated code
+// comment. Every generator writes descriptions into block comments or
+// line comments, so unescaped text could end the comment and become code.
+// - A space between "*" and "/" removes the block comment delimiters.
+// - A space after a backslash before "u" stops Java from decoding a unicode
+//   escape such as \u002a\u002f into a delimiter.
+// - Line terminators become spaces, so the text cannot leave a line comment.
+// - A trailing backslash is removed, because it joins the next source line to
+//   a line comment in C and Objective-C.
+// - A space goes before a leading and after a trailing "*" or "/", so the text
+//   cannot form a delimiter with a character the template puts next to it.
+export function commentSafe(text: string): string {
+  return text
+    .replace(/\*(?=\/)|\/(?=\*)|\\(?=u)/g, '$& ')
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/[\\\s]+$/, '')
+    .replace(/^[*/]/, ' $&')
+    .replace(/[*/]$/, '$& ');
+}
+
 function copyAdvancedKeywords(from: JSONSchema7, to: Schema): void {
   // List of known advanced keywords we want to preserve
   const advancedKeywords = [
@@ -225,7 +245,7 @@ export function parse(raw: JSONSchema7, name?: string, isRequired?: boolean): Sc
   }
 
   if (raw.description) {
-    schema.description = raw.description;
+    schema.description = commentSafe(raw.description);
   }
 
   if (isRequired) {
@@ -384,7 +404,9 @@ function getEnum(raw: JSONSchema7): EnumValue[] | undefined {
 }
 
 export function extractRefName(ref: string): string | null {
-  const defsPattern = /^#\/\$defs\/(.+)$/;
+  // The name is written into generated code. Custom type names hold only
+  // these characters, so any other reference is not treated as a custom type.
+  const defsPattern = /^#\/\$defs\/([\w-]+)$/;
   const match = ref.match(defsPattern);
   return match ? match[1] : null;
 }

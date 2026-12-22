@@ -2,7 +2,14 @@ import camelCase from 'lodash/camelCase.js';
 import upperFirst from 'lodash/upperFirst.js';
 import { Type, Schema, getPropertiesSchema } from '../ast.js';
 import { Generator, GeneratorClient } from '../gen.js';
-import { getEnumPropertyTypes, sanitizeEnumKey, sanitizeKey } from '../utils.js';
+import {
+  escapeStringLiteral,
+  getEnumPropertyTypes,
+  isInt64,
+  sanitizeEnumKey,
+  sanitizeKey,
+  toNumericLiteral,
+} from '../utils.js';
 
 // These contexts are what will be passed to Handlebars to perform rendering.
 // Everything in these contexts should be properly sanitized.
@@ -139,17 +146,17 @@ export const android: Generator<
         'generators/android/templates/SerializableProperties.java.hbs',
         context,
       ),
-      ...context.objects.map((o) =>
-        o.properties.forEach((p) => {
-          if (p.hasEnum) {
-            // Generate the enum file
+      // Wait for each enum file. Without the wait, a file could be missing from the output.
+      ...context.objects.flatMap((o) =>
+        o.properties
+          .filter((p) => p.hasEnum)
+          .map((p) =>
             client.generateFile(
               `${p.enumName}.java`,
               'generators/android/templates/enumeration.java.hbs',
               p,
-            );
-          }
-        }),
+            ),
+          ),
       ),
       ...context.objects.map((o) =>
         client.generateFile(`${o.name}.java`, 'generators/android/templates/class.java.hbs', o),
@@ -159,26 +166,32 @@ export const android: Generator<
 };
 
 const convertToEnum = (values: any[], type: string) => {
-  return (
-    values
-      .map((value) => {
-        let key, formattedValue;
+  const members = values
+    .filter((value) => value !== null && value !== undefined)
+    .map((value) => {
+      let key, formattedValue;
 
-        if (type === 'String' || typeof value === 'string') {
-          key = 'S_' + sanitizeKey(value);
-          formattedValue = `"${value.toString().replace(/"/g, '\\"').trim()}"`; // String values
-        } else if (type === 'Long') {
-          key = 'L_' + sanitizeKey(value);
-          formattedValue = Number(value) % 1 === 0 ? `${value}L` : value.toString(); // Long values
-        } else if (type === 'Double') {
-          key = 'D_' + sanitizeKey(value);
-          formattedValue = `${value}D`; // Double values
-        }
+      if (type === 'String' || typeof value === 'string') {
+        key = 'S_' + sanitizeKey(value);
+        formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`; // String values
+      } else if (type === 'Long') {
+        key = 'L_' + sanitizeKey(value);
+        const literal = toNumericLiteral(value);
+        // A fraction or a value past the long range is written as a double.
+        formattedValue = literal && `${literal}${isInt64(value) ? 'L' : 'D'}`;
+      } else if (type === 'Double') {
+        key = 'D_' + sanitizeKey(value);
+        const literal = toNumericLiteral(value);
+        formattedValue = literal && `${literal}D`; // Double values
+      }
 
-        return `${key}(${formattedValue})`;
-      })
-      .join(',\n    ') + ';'
-  ); // Join with commas and add semicolon at the end
+      // Values that are neither strings nor finite numbers are dropped.
+      return key && formattedValue ? `${key}(${formattedValue})` : null;
+    })
+    .filter(Boolean);
+
+  // Join with commas and add semicolon at the end. No usable value: no enum.
+  return members.length > 0 ? members.join(',\n    ') + ';' : undefined;
 };
 
 function defaultPropertyContext(
@@ -188,18 +201,20 @@ function defaultPropertyContext(
   namespace: string,
   hasEnum?: boolean,
 ): AndroidPropertyContext {
+  const enumValues = hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined;
   return {
     name: client.namer.register(schema.name, namespace, {
       transform: camelCase,
     }),
-    hasEnum: !!hasEnum,
+    // An enum with no usable value is not written. The property keeps its plain type.
+    hasEnum: !!enumValues,
     enumName: hasEnum
       ? client.namer.register(schema.name, namespace, {
           transform: (name) =>
             sanitizeEnumKey(camelCase(name)) + '_' + getEnumPropertyTypes(schema),
         })
       : undefined,
-    enumValues: hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined,
+    enumValues,
     type,
     isVariableNullable: !!schema.isNullable,
     shouldThrowRuntimeError: schema.isRequired && !schema.isNullable,

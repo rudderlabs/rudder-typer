@@ -1,3 +1,5 @@
+import { escapeStringLiteral } from './utils.js';
+
 export type Options = {
   // Words that are reserved by a given language, and which should not be allowed
   // for identifier names.
@@ -105,9 +107,7 @@ export class Namer {
    * escapeString escapes quotes (and escapes) within a string so that it can safely generated.
    */
   public escapeString(str: string): string {
-    return str
-      .replace(/\\/g, '\\\\')
-      .replace(new RegExp(this.options.quoteChar, 'g'), `\\` + this.options.quoteChar);
+    return escapeStringLiteral(str, this.options.quoteChar);
   }
 
   private uniqueify(name: string, namespace: string, options?: SanitizeOptions): string {

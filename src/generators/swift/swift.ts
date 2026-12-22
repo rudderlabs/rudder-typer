@@ -3,7 +3,14 @@ import Handlebars from 'handlebars';
 import { Generator, BasePropertyContext, GeneratorClient } from '../gen.js';
 import lodash from 'lodash';
 import { registerPartial } from '../../templates.js';
-import { getEnumPropertyTypes, sanitizeEnumKey, sanitizeKey } from '../utils.js';
+import {
+  escapeStringLiteral,
+  getEnumPropertyTypes,
+  isInt64,
+  sanitizeEnumKey,
+  sanitizeKey,
+  toNumericLiteral,
+} from '../utils.js';
 
 const { camelCase, upperFirst } = lodash;
 
@@ -169,24 +176,33 @@ export const swift: Generator<
 };
 
 const convertToEnum = (values: any[], type: string) => {
-  return values
+  const members = values
+    .filter((value) => value !== null && value !== undefined)
     .map((value) => {
       let key, formattedValue;
 
-      if (type === 'String' || typeof value === 'string') {
+      // A text value cannot be a case of an Int or Decimal enum.
+      const isNumeric = type === 'Int' || type === 'Decimal';
+      if (type === 'String' || (typeof value === 'string' && !isNumeric)) {
         key = 'S_' + sanitizeKey(value);
-        formattedValue = `"${value.toString().replace(/"/g, '\\"').trim()}"`;
+        formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`;
       } else if (type === 'Int') {
         key = 'I_' + sanitizeKey(value);
-        formattedValue = `${value}`;
+        // An Int enum cannot hold a fraction or a value past the Int range.
+        const literal = toNumericLiteral(value);
+        formattedValue = literal && isInt64(Number(literal)) ? literal : undefined;
       } else if (type === 'Decimal') {
         key = 'D_' + sanitizeKey(value);
-        formattedValue = `${value}`;
+        formattedValue = toNumericLiteral(value);
       }
 
-      return `case ${key} = ${formattedValue}`;
+      // Values that are neither strings nor finite numbers are dropped.
+      return key && formattedValue ? `case ${key} = ${formattedValue}` : null;
     })
-    .join('\n\t\t');
+    .filter(Boolean);
+
+  // No usable value: no enum.
+  return members.length > 0 ? members.join('\n\t\t') : undefined;
 };
 
 function defaultPropertyContext(
@@ -197,6 +213,7 @@ function defaultPropertyContext(
   isPointerType: boolean,
   hasEnum?: boolean,
 ): SwiftPropertyContext {
+  const enumValues = hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined;
   return {
     name: client.namer.register(schema.name, namespace, {
       transform: camelCase,
@@ -205,9 +222,10 @@ function defaultPropertyContext(
     isVariableNullable: !schema.isRequired || !!schema.isNullable,
     isPayloadFieldNullable: !!schema.isNullable && !!schema.isRequired,
     isPointerType,
-    hasEnum: !!hasEnum,
+    // An enum with no usable value is not written. The property keeps its plain type.
+    hasEnum: !!enumValues,
     enumName: sanitizeEnumKey(schema.name) + '_' + getEnumPropertyTypes(schema),
-    enumValues: hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined,
+    enumValues,
     enumType: type === 'Any' ? 'String' : type,
   };
 }

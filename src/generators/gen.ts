@@ -1,6 +1,7 @@
 import { JSONSchema7 } from 'json-schema';
 import {
   parse,
+  commentSafe,
   Schema,
   getPropertiesSchema,
   Type,
@@ -15,6 +16,7 @@ import { android } from './android/index.js';
 import { Options, SDK, Language } from './options.js';
 import { registerStandardHelpers, generateFromTemplate } from '../templates.js';
 import { Namer, Options as NamerOptions } from './namer.js';
+import { checkStructure, escapeStringLiteral, toNumericLiteral } from './utils.js';
 import stringify from 'json-stable-stringify';
 import lodash from 'lodash';
 
@@ -308,9 +310,9 @@ export function generateAdvancedKeywordsDocString(schema: Record<string, any>): 
       const value = schema[key];
       // Special handling for arrays (like enum)
       if (Array.isArray(value)) {
-        docString += ` * - ${key}: ${JSON.stringify(value)} → ${descriptions[key]}.\n`;
+        docString += ` * - ${key}: ${commentSafe(JSON.stringify(value))} → ${descriptions[key]}.\n`;
       } else {
-        docString += ` * - ${key}: \`${value}\` → ${descriptions[key]}.\n`;
+        docString += ` * - ${key}: \`${commentSafe(String(value))}\` → ${descriptions[key]}.\n`;
       }
     }
   }
@@ -333,15 +335,24 @@ async function runGenerator<
   // One-time setup.
   registerStandardHelpers();
   const rootContext = await generator.setup(options);
+  // JavaScript writes the version as bare code, so it must be a number there.
+  // The other clients write it inside a string literal.
+  const isJavaScript =
+    options.client.language === Language.JAVASCRIPT ||
+    options.client.language === Language.TYPESCRIPT;
   const context: R & BaseRootContext<T, O, P> = {
     ...rootContext,
     isDevelopment: options.isDevelopment,
     language: options.client.language,
     sdk: options.client.sdk,
     rudderTyperVersion: options.rudderTyperVersion,
-    trackingPlanURL: trackingPlan.url,
-    trackingPlanId: trackingPlan.id,
-    trackingPlanVersion: trackingPlan.version,
+    // These three are written into string literals, a template literal and,
+    // for the version in JavaScript, bare code. Escape them here for every client.
+    trackingPlanURL: escapeStringLiteral(`${trackingPlan.url}`, '`').replace(/\$\{/g, '\\${'),
+    trackingPlanId: escapeStringLiteral(`${trackingPlan.id}`, `"'`),
+    trackingPlanVersion:
+      toNumericLiteral(trackingPlan.version) ??
+      (isJavaScript ? 'undefined' : escapeStringLiteral(`${trackingPlan.version}`, `"'`)),
     tracks: [],
     identify: [],
     page: [],
@@ -642,7 +653,11 @@ async function runGenerator<
 
   // Format and output all generated files.
   return await Promise.all(
-    files.map(async (f) => (generator.formatFile ? generator.formatFile(client, f) : f)),
+    files.map(async (f) => {
+      if (generator.formatFile) return generator.formatFile(client, f);
+      checkStructure(f.path, f.contents);
+      return f;
+    }),
   );
 }
 

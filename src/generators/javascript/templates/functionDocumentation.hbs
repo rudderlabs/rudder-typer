@@ -3,9 +3,9 @@
  * {{functionDescription}}
  {{else}}
     {{#ifEquals event "track"}}
-        * Fires a '{{rawEventName}}' track call.
+        * Fires a '{{commentSafe rawEventName}}' track call.
     {{else}}
-        * Fires a '{{rawEventName}}' call.
+        * Fires a '{{commentSafe rawEventName}}' call.
     {{/ifEquals}}
  {{/if}}
  *
