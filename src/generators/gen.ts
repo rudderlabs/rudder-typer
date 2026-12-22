@@ -344,7 +344,7 @@ async function runGenerator<
     // These three are written into string literals, a template literal and,
     // for the version in JavaScript, bare code. Escape them here for every client.
     trackingPlanURL: escapeStringLiteral(`${trackingPlan.url}`, '`').replace(/\$\{/g, '\\${'),
-    trackingPlanId: escapeStringLiteral(`${trackingPlan.id}`, '"').replace(/'/g, "\\'"),
+    trackingPlanId: escapeStringLiteral(`${trackingPlan.id}`, `"'`),
     trackingPlanVersion: toNumericLiteral(Number(trackingPlan.version)) ?? 'undefined',
     tracks: [],
     identify: [],

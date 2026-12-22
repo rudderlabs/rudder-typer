@@ -42,13 +42,12 @@ export const getEnumPropertyTypes = (schema: Schema): string => {
 };
 
 // escapeStringLiteral makes tracking-plan text safe inside a generated string
-// literal delimited by `quote`. Doubling the backslash first also disarms Java
-// unicode escapes (\u0022) and Swift interpolation (\(...)).
-export const escapeStringLiteral = (value: string, quote: string): string =>
-  value
-    .replace(/\\/g, '\\\\')
-    .split(quote)
-    .join('\\' + quote)
+// literal. `quotes` holds each quote character to escape. Doubling the
+// backslash first also disarms Java unicode escapes (\u0022) and Swift
+// interpolation (\(...)).
+export const escapeStringLiteral = (value: string, quotes: string): string =>
+  [...quotes]
+    .reduce((text, quote) => text.split(quote).join('\\' + quote), value.replace(/\\/g, '\\\\'))
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r');
 

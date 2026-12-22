@@ -57,6 +57,10 @@ describe('string literals', () => {
 });
 
 describe('enum members', () => {
+  test('escapeStringLiteral escapes every quote character it is given', () => {
+    expect(escapeStringLiteral(`a"b'c\\`, `"'`)).toBe(`a\\"b\\'c\\\\`);
+  });
+
   test('an enum with no usable member stops with a clear error', () => {
     expect(() => convertToEnum([true, false], 'number')).toThrow(
       'Enum [true,false] has no values that match its type "number"',
