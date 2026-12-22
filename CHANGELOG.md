@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.7.6](https://github.com/rudderlabs/rudder-typer/compare/v1.7.5...v1.7.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* escape tracking plan text in generated code (RUD-3604) ([#253](https://github.com/rudderlabs/rudder-typer/issues/253)) ([befbbe6](https://github.com/rudderlabs/rudder-typer/commit/befbbe643e54427858b7ad213db561058ddce41f))
+
 ### [1.7.5](https://github.com/rudderlabs/rudder-typer/compare/v1.7.4...v1.7.5) (2026-04-20)
 
 ### [1.7.4](https://github.com/rudderlabs/rudder-typer/compare/v1.7.3...v1.7.4) (2026-04-20)
