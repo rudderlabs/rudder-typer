@@ -1,6 +1,7 @@
 import { JSONSchema7 } from 'json-schema';
 import {
   parse,
+  commentSafe,
   Schema,
   getPropertiesSchema,
   Type,
@@ -15,6 +16,7 @@ import { android } from './android/index.js';
 import { Options, SDK, Language } from './options.js';
 import { registerStandardHelpers, generateFromTemplate } from '../templates.js';
 import { Namer, Options as NamerOptions } from './namer.js';
+import { checkStructure } from './utils.js';
 import stringify from 'json-stable-stringify';
 import lodash from 'lodash';
 
@@ -308,9 +310,9 @@ export function generateAdvancedKeywordsDocString(schema: Record<string, any>): 
       const value = schema[key];
       // Special handling for arrays (like enum)
       if (Array.isArray(value)) {
-        docString += ` * - ${key}: ${JSON.stringify(value)} → ${descriptions[key]}.\n`;
+        docString += ` * - ${key}: ${commentSafe(JSON.stringify(value))} → ${descriptions[key]}.\n`;
       } else {
-        docString += ` * - ${key}: \`${value}\` → ${descriptions[key]}.\n`;
+        docString += ` * - ${key}: \`${commentSafe(String(value))}\` → ${descriptions[key]}.\n`;
       }
     }
   }
@@ -642,7 +644,11 @@ async function runGenerator<
 
   // Format and output all generated files.
   return await Promise.all(
-    files.map(async (f) => (generator.formatFile ? generator.formatFile(client, f) : f)),
+    files.map(async (f) => {
+      if (generator.formatFile) return generator.formatFile(client, f);
+      checkStructure(f.path, f.contents);
+      return f;
+    }),
   );
 }
 

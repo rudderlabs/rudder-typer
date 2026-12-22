@@ -3,7 +3,13 @@ import Handlebars from 'handlebars';
 import { Generator, BasePropertyContext, GeneratorClient } from '../gen.js';
 import lodash from 'lodash';
 import { registerPartial } from '../../templates.js';
-import { getEnumPropertyTypes, sanitizeEnumKey, sanitizeKey } from '../utils.js';
+import {
+  escapeStringLiteral,
+  getEnumPropertyTypes,
+  sanitizeEnumKey,
+  sanitizeKey,
+  toNumericLiteral,
+} from '../utils.js';
 
 const { camelCase, upperFirst } = lodash;
 
@@ -175,17 +181,19 @@ const convertToEnum = (values: any[], type: string) => {
 
       if (type === 'String' || typeof value === 'string') {
         key = 'S_' + sanitizeKey(value);
-        formattedValue = `"${value.toString().replace(/"/g, '\\"').trim()}"`;
+        formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`;
       } else if (type === 'Int') {
         key = 'I_' + sanitizeKey(value);
-        formattedValue = `${value}`;
+        formattedValue = toNumericLiteral(value);
       } else if (type === 'Decimal') {
         key = 'D_' + sanitizeKey(value);
-        formattedValue = `${value}`;
+        formattedValue = toNumericLiteral(value);
       }
 
-      return `case ${key} = ${formattedValue}`;
+      // Values that are neither strings nor finite numbers are dropped.
+      return key && formattedValue ? `case ${key} = ${formattedValue}` : null;
     })
+    .filter(Boolean)
     .join('\n\t\t');
 };
 

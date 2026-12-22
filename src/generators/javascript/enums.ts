@@ -1,4 +1,4 @@
-import { sanitizeKey } from '../utils.js';
+import { escapeStringLiteral, sanitizeKey, toNumericLiteral } from '../utils.js';
 
 // Builds the body of an `enum X { ... }` declaration, e.g.
 // "S_FOO = 'foo',\n    S_BAR = 'bar',".
@@ -14,13 +14,13 @@ export const convertToEnum = (values: any[], type: string): string => {
 
         if (type === 'number' || (unionTypes.includes('number') && typeof value === 'number')) {
           key = 'N_' + sanitizeKey(value);
-          formattedValue = `${value}`;
+          formattedValue = toNumericLiteral(value);
         } else if (
           type === 'string' ||
           (unionTypes.includes('string') && typeof value === 'string')
         ) {
           key = 'S_' + sanitizeKey(value);
-          formattedValue = `'${value.toString().replace(/'/g, "\\'").trim()}'`;
+          formattedValue = `'${escapeStringLiteral(value.toString().trim(), "'")}'`;
         }
 
         return key && formattedValue ? `${key} = ${formattedValue}` : null;
@@ -42,10 +42,10 @@ export const convertToUnion = (values: any[], type: string): string => {
   const literals = values
     .map((value) => {
       if (type === 'number' || (unionTypes.includes('number') && typeof value === 'number')) {
-        return `${value}`;
+        return toNumericLiteral(value) ?? null;
       }
       if (type === 'string' || (unionTypes.includes('string') && typeof value === 'string')) {
-        return `'${value.toString().replace(/'/g, "\\'").trim()}'`;
+        return `'${escapeStringLiteral(value.toString().trim(), "'")}'`;
       }
       return null;
     })

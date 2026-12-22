@@ -185,6 +185,17 @@ export function getTraitsSchema(event: Schema): ObjectTypeSchema {
   };
 }
 
+// commentSafe makes tracking-plan text safe to write inside a generated code
+// comment. Every generator writes descriptions into block comments or
+// line comments, so unescaped text could end the comment and become code.
+// - A space between "*" and "/" removes the block comment delimiters.
+// - A space after a backslash before "u" stops Java from decoding a unicode
+//   escape such as \u002a\u002f into a delimiter.
+// - Line terminators become spaces, so the text cannot leave a line comment.
+export function commentSafe(text: string): string {
+  return text.replace(/\*(?=\/)|\/(?=\*)|\\(?=u)/g, '$& ').replace(/[\r\n\u2028\u2029]+/g, ' ');
+}
+
 function copyAdvancedKeywords(from: JSONSchema7, to: Schema): void {
   // List of known advanced keywords we want to preserve
   const advancedKeywords = [
@@ -225,7 +236,7 @@ export function parse(raw: JSONSchema7, name?: string, isRequired?: boolean): Sc
   }
 
   if (raw.description) {
-    schema.description = raw.description;
+    schema.description = commentSafe(raw.description);
   }
 
   if (isRequired) {

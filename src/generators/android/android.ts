@@ -2,7 +2,13 @@ import camelCase from 'lodash/camelCase.js';
 import upperFirst from 'lodash/upperFirst.js';
 import { Type, Schema, getPropertiesSchema } from '../ast.js';
 import { Generator, GeneratorClient } from '../gen.js';
-import { getEnumPropertyTypes, sanitizeEnumKey, sanitizeKey } from '../utils.js';
+import {
+  escapeStringLiteral,
+  getEnumPropertyTypes,
+  sanitizeEnumKey,
+  sanitizeKey,
+  toNumericLiteral,
+} from '../utils.js';
 
 // These contexts are what will be passed to Handlebars to perform rendering.
 // Everything in these contexts should be properly sanitized.
@@ -166,17 +172,21 @@ const convertToEnum = (values: any[], type: string) => {
 
         if (type === 'String' || typeof value === 'string') {
           key = 'S_' + sanitizeKey(value);
-          formattedValue = `"${value.toString().replace(/"/g, '\\"').trim()}"`; // String values
+          formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`; // String values
         } else if (type === 'Long') {
           key = 'L_' + sanitizeKey(value);
-          formattedValue = Number(value) % 1 === 0 ? `${value}L` : value.toString(); // Long values
+          const literal = toNumericLiteral(value);
+          formattedValue = literal && Number(value) % 1 === 0 ? `${literal}L` : literal; // Long values
         } else if (type === 'Double') {
           key = 'D_' + sanitizeKey(value);
-          formattedValue = `${value}D`; // Double values
+          const literal = toNumericLiteral(value);
+          formattedValue = literal && `${literal}D`; // Double values
         }
 
-        return `${key}(${formattedValue})`;
+        // Values that are neither strings nor finite numbers are dropped.
+        return key && formattedValue ? `${key}(${formattedValue})` : null;
       })
+      .filter(Boolean)
       .join(',\n    ') + ';'
   ); // Join with commas and add semicolon at the end
 };
