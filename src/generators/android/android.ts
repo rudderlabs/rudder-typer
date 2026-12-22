@@ -147,17 +147,17 @@ export const android: Generator<
         'generators/android/templates/SerializableProperties.java.hbs',
         context,
       ),
-      ...context.objects.map((o) =>
-        o.properties.forEach((p) => {
-          if (p.hasEnum) {
-            // Generate the enum file
+      // Wait for each enum file. Without the wait, a file could be missing from the output.
+      ...context.objects.flatMap((o) =>
+        o.properties
+          .filter((p) => p.hasEnum)
+          .map((p) =>
             client.generateFile(
               `${p.enumName}.java`,
               'generators/android/templates/enumeration.java.hbs',
               p,
-            );
-          }
-        }),
+            ),
+          ),
       ),
       ...context.objects.map((o) =>
         client.generateFile(`${o.name}.java`, 'generators/android/templates/class.java.hbs', o),

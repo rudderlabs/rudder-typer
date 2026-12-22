@@ -335,6 +335,11 @@ async function runGenerator<
   // One-time setup.
   registerStandardHelpers();
   const rootContext = await generator.setup(options);
+  // JavaScript writes the version as bare code, so it must be a number there.
+  // The other clients write it inside a string literal.
+  const isJavaScript =
+    options.client.language === Language.JAVASCRIPT ||
+    options.client.language === Language.TYPESCRIPT;
   const context: R & BaseRootContext<T, O, P> = {
     ...rootContext,
     isDevelopment: options.isDevelopment,
@@ -345,7 +350,9 @@ async function runGenerator<
     // for the version in JavaScript, bare code. Escape them here for every client.
     trackingPlanURL: escapeStringLiteral(`${trackingPlan.url}`, '`').replace(/\$\{/g, '\\${'),
     trackingPlanId: escapeStringLiteral(`${trackingPlan.id}`, `"'`),
-    trackingPlanVersion: toNumericLiteral(Number(trackingPlan.version)) ?? 'undefined',
+    trackingPlanVersion:
+      toNumericLiteral(trackingPlan.version) ??
+      (isJavaScript ? 'undefined' : escapeStringLiteral(`${trackingPlan.version}`, `"'`)),
     tracks: [],
     identify: [],
     page: [],
@@ -476,10 +483,14 @@ async function runGenerator<
       // then use that list of possible property types to generate a union.
       const types = await Promise.all(
         schema.types.map(async (t) => {
+          // The union's enum is built once, in generateUnion, from every type.
+          // A sub-type's own pass must not build it, or it stops on the
+          // values that belong to the other types.
           const subSchema = {
             name: schema.name,
             description: schema.description,
             ...t,
+            enum: undefined,
           };
 
           return await traverseSchema(subSchema, path, eventName);

@@ -52,15 +52,18 @@ export const escapeStringLiteral = (value: string, quotes: string): string =>
     .replace(/\r/g, '\\r');
 
 // toNumericLiteral returns a numeric literal for an enum value, or undefined
-// when the value is not a finite number. Anything else would be written into
-// the generated source as raw code.
-export const toNumericLiteral = (value: unknown): string | undefined =>
-  typeof value === 'number' && Number.isFinite(value) ? `${value}` : undefined;
+// when the value is not a finite number. A numeric string such as "1" counts,
+// as it did before. The result is always printed from a number, so no text
+// from the tracking plan reaches the generated source.
+export const toNumericLiteral = (value: unknown): string | undefined => {
+  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof number === 'number' && Number.isFinite(number) ? `${number}` : undefined;
+};
 
 // isInt64 reports whether a value fits a 64-bit integer literal (Java long,
 // Swift Int). Integers in that range print as plain digits.
 export const isInt64 = (value: unknown): boolean =>
-  Number.isInteger(value) && Math.abs(value as number) < 2 ** 63;
+  Number.isInteger(value) && (value as number) >= -(2 ** 63) && (value as number) < 2 ** 63;
 
 // requireEnumMembers throws when no enum value survived for the declared
 // type. An enum with no members does not compile in any target language.

@@ -67,6 +67,11 @@ describe('enum members', () => {
     );
   });
 
+  test('a numeric string is a number enum value, as before', () => {
+    expect(convertToEnum(['1', '2'], 'number')).toBe('N_1 = 1,\n    N_2 = 2,');
+    expect(convertToUnion(['1', ' 2 ', ''], 'number')).toBe('1 | 2');
+  });
+
   test('the union style keeps null and booleans for a number type', () => {
     expect(convertToUnion([1, null], 'number')).toBe('1 | null');
     expect(convertToUnion([true, 2], 'number')).toBe('true | 2');
@@ -79,6 +84,7 @@ describe('enum members', () => {
     [1.5, false],
     [1e21, false],
     [2 ** 63, false],
+    [-(2 ** 63), true],
     ['1', false],
   ])('isInt64(%j) is %j', (value, expected) => {
     expect(isInt64(value)).toBe(expected);

@@ -181,13 +181,16 @@ const convertToEnum = (values: any[], type: string) => {
     .map((value) => {
       let key, formattedValue;
 
-      if (type === 'String' || typeof value === 'string') {
+      // A text value cannot be a case of an Int or Decimal enum.
+      const isNumeric = type === 'Int' || type === 'Decimal';
+      if (type === 'String' || (typeof value === 'string' && !isNumeric)) {
         key = 'S_' + sanitizeKey(value);
         formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`;
       } else if (type === 'Int') {
         key = 'I_' + sanitizeKey(value);
         // An Int enum cannot hold a fraction or a value past the Int range.
-        formattedValue = isInt64(value) ? toNumericLiteral(value) : undefined;
+        const literal = toNumericLiteral(value);
+        formattedValue = literal && isInt64(Number(literal)) ? literal : undefined;
       } else if (type === 'Decimal') {
         key = 'D_' + sanitizeKey(value);
         formattedValue = toNumericLiteral(value);

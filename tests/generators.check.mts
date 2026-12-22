@@ -118,6 +118,28 @@ nullable.properties.properties.properties = { code: { type: 'number', enum: [1, 
 const union = await generate(clients['typescript-union'], plan([nullable]));
 assert.match(union[0].contents, /1 \| null/);
 
+// A mixed type builds one enum from every type. Text is left out of a Swift Int enum.
+const mixed = { ...event('track', 'Mixed') };
+mixed.properties.properties.properties = {
+  level: { type: ['string', 'number'], enum: ['low', 'high'] },
+  count: { type: 'integer', enum: [1, 'bad'] },
+} as never;
+for (const [name, client] of Object.entries(clients)) {
+  const files = await generate(client, plan([mixed]));
+  const all = files.map((f) => f.contents).join('\n');
+  if (name.startsWith('typescript')) assert.match(all, /S_LOW = 'low'|'low' \| 'high'/, name);
+  if (name === 'swift') assert.ok(!all.includes('"bad"'), 'swift wrote text into an Int enum');
+}
+
+// A version that is not a number is never code. Outside JavaScript it stays text.
+for (const [name, expected] of [
+  ['typescript', /trackingPlanVersion: undefined/],
+  ['java', /"trackingPlanVersion", "v2"/],
+] as const) {
+  const files = await generate(clients[name], { ...plan(), version: 'v2' });
+  assert.match(files.map((f) => f.contents).join('\n'), expected, name);
+}
+
 // An enum with no usable member stops generation with a clear error.
 const empty = { ...event('track', 'Empty') };
 empty.properties.properties.properties = { flag: { type: 'number', enum: [true, false] } } as never;
