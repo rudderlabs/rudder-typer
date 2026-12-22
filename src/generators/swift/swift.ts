@@ -7,7 +7,6 @@ import {
   escapeStringLiteral,
   getEnumPropertyTypes,
   isInt64,
-  requireEnumMembers,
   sanitizeEnumKey,
   sanitizeKey,
   toNumericLiteral,
@@ -178,6 +177,7 @@ export const swift: Generator<
 
 const convertToEnum = (values: any[], type: string) => {
   const members = values
+    .filter((value) => value !== null && value !== undefined)
     .map((value) => {
       let key, formattedValue;
 
@@ -201,7 +201,8 @@ const convertToEnum = (values: any[], type: string) => {
     })
     .filter(Boolean);
 
-  return requireEnumMembers(members, values, type).join('\n\t\t');
+  // No usable value: no enum.
+  return members.length > 0 ? members.join('\n\t\t') : undefined;
 };
 
 function defaultPropertyContext(
@@ -212,6 +213,7 @@ function defaultPropertyContext(
   isPointerType: boolean,
   hasEnum?: boolean,
 ): SwiftPropertyContext {
+  const enumValues = hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined;
   return {
     name: client.namer.register(schema.name, namespace, {
       transform: camelCase,
@@ -220,9 +222,10 @@ function defaultPropertyContext(
     isVariableNullable: !schema.isRequired || !!schema.isNullable,
     isPayloadFieldNullable: !!schema.isNullable && !!schema.isRequired,
     isPointerType,
-    hasEnum: !!hasEnum,
+    // An enum with no usable value is not written. The property keeps its plain type.
+    hasEnum: !!enumValues,
     enumName: sanitizeEnumKey(schema.name) + '_' + getEnumPropertyTypes(schema),
-    enumValues: hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined,
+    enumValues,
     enumType: type === 'Any' ? 'String' : type,
   };
 }

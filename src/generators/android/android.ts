@@ -6,7 +6,6 @@ import {
   escapeStringLiteral,
   getEnumPropertyTypes,
   isInt64,
-  requireEnumMembers,
   sanitizeEnumKey,
   sanitizeKey,
   toNumericLiteral,
@@ -168,6 +167,7 @@ export const android: Generator<
 
 const convertToEnum = (values: any[], type: string) => {
   const members = values
+    .filter((value) => value !== null && value !== undefined)
     .map((value) => {
       let key, formattedValue;
 
@@ -190,8 +190,8 @@ const convertToEnum = (values: any[], type: string) => {
     })
     .filter(Boolean);
 
-  // Join with commas and add semicolon at the end
-  return requireEnumMembers(members, values, type).join(',\n    ') + ';';
+  // Join with commas and add semicolon at the end. No usable value: no enum.
+  return members.length > 0 ? members.join(',\n    ') + ';' : undefined;
 };
 
 function defaultPropertyContext(
@@ -201,18 +201,20 @@ function defaultPropertyContext(
   namespace: string,
   hasEnum?: boolean,
 ): AndroidPropertyContext {
+  const enumValues = hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined;
   return {
     name: client.namer.register(schema.name, namespace, {
       transform: camelCase,
     }),
-    hasEnum: !!hasEnum,
+    // An enum with no usable value is not written. The property keeps its plain type.
+    hasEnum: !!enumValues,
     enumName: hasEnum
       ? client.namer.register(schema.name, namespace, {
           transform: (name) =>
             sanitizeEnumKey(camelCase(name)) + '_' + getEnumPropertyTypes(schema),
         })
       : undefined,
-    enumValues: hasEnum && 'enum' in schema ? convertToEnum(schema.enum!, type) : undefined,
+    enumValues,
     type,
     isVariableNullable: !!schema.isNullable,
     shouldThrowRuntimeError: schema.isRequired && !schema.isNullable,

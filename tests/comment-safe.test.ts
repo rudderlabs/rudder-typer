@@ -1,4 +1,4 @@
-import { commentSafe, parse } from '../src/generators/ast';
+import { commentSafe, extractRefName, parse } from '../src/generators/ast';
 import {
   checkStructure,
   escapeStringLiteral,
@@ -10,8 +10,8 @@ import { convertToEnum, convertToUnion } from '../src/generators/javascript/enum
 // RUD-3604: tracking-plan text must not be able to end a generated comment.
 describe('commentSafe', () => {
   test.each([
-    ['x */ static { evil(); } /*', 'x * / static { evil(); } / *'],
-    ['*/*', '* / *'],
+    ['x */ static { evil(); } /*', 'x * / static { evil(); } / * '],
+    ['*/*', ' * / * '],
     ['\\u002a\\u002f static {} \\uu002f\\u002a', '\\ u002a\\ u002f static {} \\ uu002f\\ u002a'],
     ['line one\r\nevil(); more', 'line one evil(); more'],
     ['plain text, a/b and 2*3', 'plain text, a/b and 2*3'],
@@ -61,10 +61,27 @@ describe('enum members', () => {
     expect(escapeStringLiteral(`a"b'c\\`, `"'`)).toBe(`a\\"b\\'c\\\\`);
   });
 
-  test('an enum with no usable member stops with a clear error', () => {
-    expect(() => convertToEnum([true, false], 'number')).toThrow(
-      'Enum [true,false] has no values that match its type "number"',
-    );
+  test('an enum with no usable value is undefined, and null is left out', () => {
+    expect(convertToEnum([true, false], 'number')).toBeUndefined();
+    expect(convertToEnum(['low', null], 'string')).toBe("S_LOW = 'low',");
+    expect(convertToUnion(['low', null], 'string')).toBe("'low'");
+  });
+
+  test('a tab is escaped and other control characters are removed', () => {
+    expect(escapeStringLiteral('a\tb\u0001c', '"')).toBe('a\\tbc');
+  });
+
+  test.each([
+    ['folder C:\\temp\\', 'folder C:\\temp'],
+    ['/ starts', ' / starts'],
+    ['ends *', 'ends * '],
+  ])('commentSafe(%j) is %j', (input, expected) => {
+    expect(commentSafe(input)).toBe(expected);
+  });
+
+  test('a custom type reference holds only name characters', () => {
+    expect(extractRefName('#/$defs/Money-1')).toBe('Money-1');
+    expect(extractRefName("#/$defs/x']; evil(); //")).toBeNull();
   });
 
   test('a numeric string is a number enum value, as before', () => {
@@ -96,6 +113,13 @@ describe('checkStructure', () => {
     const source = "/** a /* it's :) */ b ( */ struct A { }";
     expect(() => checkStructure('A.swift', source)).not.toThrow();
     expect(() => checkStructure('A.java', source)).toThrow('is malformed');
+  });
+
+  test.each([
+    ['// ends in a backslash \\\nint a;', 'line comment ends in a backslash'],
+    ['String s = "a\tb";', 'control character in a string'],
+  ])('rejects %j', (source, message) => {
+    expect(() => checkStructure('A.m', source)).toThrow(message);
   });
 
   test('returns the code without comments and string contents', () => {

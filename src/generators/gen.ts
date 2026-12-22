@@ -483,14 +483,10 @@ async function runGenerator<
       // then use that list of possible property types to generate a union.
       const types = await Promise.all(
         schema.types.map(async (t) => {
-          // The union's enum is built once, in generateUnion, from every type.
-          // A sub-type's own pass must not build it, or it stops on the
-          // values that belong to the other types.
           const subSchema = {
             name: schema.name,
             description: schema.description,
             ...t,
-            enum: undefined,
           };
 
           return await traverseSchema(subSchema, path, eventName);

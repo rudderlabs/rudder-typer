@@ -45,11 +45,16 @@ export const getEnumPropertyTypes = (schema: Schema): string => {
 // literal. `quotes` holds each quote character to escape. Doubling the
 // backslash first also disarms Java unicode escapes (\u0022) and Swift
 // interpolation (\(...)).
+// ponytail: control characters other than tab and line breaks are removed,
+// because each language spells their escape differently and Swift refuses
+// them raw. Escape them per language if a plan needs one in a value.
 export const escapeStringLiteral = (value: string, quotes: string): string =>
   [...quotes]
     .reduce((text, quote) => text.split(quote).join('\\' + quote), value.replace(/\\/g, '\\\\'))
     .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r');
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t')
+    .replace(/[\x00-\x1f\x7f]/g, '');
 
 // toNumericLiteral returns a numeric literal for an enum value, or undefined
 // when the value is not a finite number. A numeric string such as "1" counts,
@@ -64,18 +69,6 @@ export const toNumericLiteral = (value: unknown): string | undefined => {
 // Swift Int). Integers in that range print as plain digits.
 export const isInt64 = (value: unknown): boolean =>
   Number.isInteger(value) && (value as number) >= -(2 ** 63) && (value as number) < 2 ** 63;
-
-// requireEnumMembers throws when no enum value survived for the declared
-// type. An enum with no members does not compile in any target language.
-export const requireEnumMembers = <T>(members: T[], values: unknown[], type: string): T[] => {
-  if (members.length === 0) {
-    throw new Error(
-      `Enum ${JSON.stringify(values)} has no values that match its type "${type}". ` +
-        'Fix the enum values or the property type in the tracking plan.',
-    );
-  }
-  return members;
-};
 
 // checkStructure throws when generated C-family source has an unterminated
 // comment or string, or unbalanced brackets. It is the parse check for
@@ -99,6 +92,10 @@ export const checkStructure = (path: string, source: string): string => {
     const next = source[i + 1];
     if (c === '/' && next === '/') {
       const end = source.indexOf('\n', i);
+      // A backslash at the end joins the next line to the comment in C and Objective-C.
+      if (/\\\s*$/.test(source.slice(i, end === -1 ? undefined : end))) {
+        fail('line comment ends in a backslash');
+      }
       i = end === -1 ? source.length : end - 1;
     } else if (c === '/' && next === '*') {
       let depth = 1;
@@ -117,6 +114,7 @@ export const checkStructure = (path: string, source: string): string => {
       for (i++; source[i] !== c; i++) {
         if (source[i] === '\\') i++;
         if (i >= source.length || source[i] === '\n') fail('unterminated string');
+        if (source.charCodeAt(i) < 0x20) fail('control character in a string');
       }
       code += c + c;
     } else {

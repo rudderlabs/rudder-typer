@@ -124,6 +124,8 @@ export const javascript: Generator<
           name: client.namer.escapeString(schema.name),
           type,
         });
+        // No usable value: write the plain type.
+        hasEnum = enumValues !== undefined;
         overrides.push({
           enumName,
           enumValues,
@@ -140,6 +142,8 @@ export const javascript: Generator<
           name: client.namer.escapeString(schema.name),
           type,
         });
+        // No usable value: write the plain type.
+        hasEnum = enumValues !== undefined;
         overrides.push({
           enumName,
           enumValues,
@@ -201,7 +205,7 @@ export const javascript: Generator<
     };
   },
   generateUnion: async (client, schema, types) => {
-    const hasEnum = !!schema.enum;
+    let hasEnum = !!schema.enum;
     const overrides: Partial<JavaScriptPropertyContext>[] = [];
 
     if (hasEnum) {
@@ -209,6 +213,8 @@ export const javascript: Generator<
         name: client.namer.escapeString(schema.name),
         type: types.map((t) => t.type).join(' | '),
       });
+      // No usable value: write the plain type.
+      hasEnum = enumValues !== undefined;
 
       overrides.push({
         enumName,

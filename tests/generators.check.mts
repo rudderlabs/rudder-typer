@@ -11,6 +11,8 @@ const CALL = 'evil.call(1)';
 const text = `it's :) */ ${CALL}; /* \\u002a\\u002f ${CALL}; \\u002f\\u002a\r${CALL};\n${CALL}; \\(${CALL}) \${${CALL}}`;
 const strings = [
   'ok',
+  'first\tlast\u0001',
+  null,
   ' Gold ',
   `\\"); ${CALL}; //`,
   `\\'; ${CALL}; //`,
@@ -19,18 +21,28 @@ const strings = [
 ];
 const numbers: unknown[] = [1, 2, 1.5, 1e21, `3); ${CALL}; //`, [`4); ${CALL}; //`], true];
 
-const event = (eventType: string, title: string) => ({
+const event = (eventType: string, title: string, description = text) => ({
   title,
-  description: text,
+  description,
   type: 'object',
   eventType,
   properties: {
     properties: {
       type: 'object',
       description: text,
+      $defs: {
+        'Money-1': { type: 'number', description: text },
+        [`x']; ${CALL}; //`]: { type: 'string', description: text },
+      },
       required: ['email'],
       properties: {
         email: { type: 'string', description: "Customer's email", minLength: 3 },
+        folder: { type: 'string', description: 'folder C:\\temp\\' },
+        after: { type: 'string', description: `/ ${CALL}; a description that starts with a slash` },
+        'tab\tname': { type: 'string', description: `ends with a star *` },
+        money: { $ref: '#/$defs/Money-1' },
+        badRef: { $ref: `#/$defs/x']; ${CALL}; //` },
+        monies: { type: 'array', items: { $ref: `#/$defs/x'][]; ${CALL}; //` } },
         smiley: { type: 'string', description: 'Email :)', format: 'email' },
         pattern: { type: 'string', description: text, pattern: `^.*/ ${CALL}; /*\\u002a\\u002f$` },
         tier: { type: 'string', description: text, enum: strings },
@@ -40,7 +52,11 @@ const event = (eventType: string, title: string) => ({
         nested: {
           type: 'object',
           description: text,
-          properties: { inner: { type: 'integer', description: text } },
+          properties: {
+            inner: { type: 'integer', description: text },
+            path: { type: 'string', description: 'folder C:\\temp\\' },
+            after: { type: 'string', description: 'the property after it' },
+          },
         },
       },
     },
@@ -48,7 +64,11 @@ const event = (eventType: string, title: string) => ({
 });
 
 const plan = (
-  calls = [event('track', 'Plain'), event('track', `Bad */ ${CALL}; /* \\"); ${CALL}; //`)],
+  calls = [
+    event('track', 'Plain'),
+    event('track', 'Slash', `/ ${CALL}; starts with a slash`),
+    event('track', `Bad */ ${CALL}; /* \\"); ${CALL}; //`),
+  ],
 ) => ({
   url: `u \`); ${CALL}; // \${${CALL}}`,
   id: `i"); ${CALL}; // '); ${CALL}; //`,
@@ -140,14 +160,22 @@ for (const [name, expected] of [
   assert.match(files.map((f) => f.contents).join('\n'), expected, name);
 }
 
-// An enum with no usable member stops generation with a clear error.
+// An enum with no usable value is not written, and the output is still well formed.
 const empty = { ...event('track', 'Empty') };
-empty.properties.properties.properties = { flag: { type: 'number', enum: [true, false] } } as never;
-for (const name of ['java', 'swift', 'typescript']) {
-  await assert.rejects(
-    generate(clients[name], plan([empty])),
-    /has no values that match its type/,
-    name,
-  );
+empty.properties.properties.properties = {
+  flag: { type: 'number', enum: [true, false] },
+  either: { type: ['string', 'boolean'], enum: [true, false] },
+  maybe: { type: ['string', 'null'], enum: ['low', null] },
+} as never;
+for (const [name, client] of Object.entries(clients)) {
+  const files = await generate(client, plan([empty]));
+  for (const f of files) codeOf(f.path, f.contents);
+  // The union style still writes `true | false` for a number type, as before.
+  if (name === 'typescript-union') continue;
+  assert.ok(!/Flag_Number|flag_Number/.test(files.map((f) => f.contents).join('\n')), name);
 }
+
+// A custom type keeps its reference. A reference with other characters is not one.
+assert.match(outputs.typescript, /CustomTypeDefs\['Money-1'\]/);
+
 console.log('ok generators');
