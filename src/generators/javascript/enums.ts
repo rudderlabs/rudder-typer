@@ -1,4 +1,9 @@
-import { escapeStringLiteral, sanitizeKey, toNumericLiteral } from '../utils.js';
+import {
+  escapeStringLiteral,
+  requireEnumMembers,
+  sanitizeKey,
+  toNumericLiteral,
+} from '../utils.js';
 
 // Builds the body of an `enum X { ... }` declaration, e.g.
 // "S_FOO = 'foo',\n    S_BAR = 'bar',".
@@ -7,27 +12,26 @@ import { escapeStringLiteral, sanitizeKey, toNumericLiteral } from '../utils.js'
 export const convertToEnum = (values: any[], type: string): string => {
   const unionTypes = [...new Set(type.split(' | '))];
 
-  return (
-    values
-      .map((value) => {
-        let key, formattedValue;
+  const members = values
+    .map((value) => {
+      let key, formattedValue;
 
-        if (type === 'number' || (unionTypes.includes('number') && typeof value === 'number')) {
-          key = 'N_' + sanitizeKey(value);
-          formattedValue = toNumericLiteral(value);
-        } else if (
-          type === 'string' ||
-          (unionTypes.includes('string') && typeof value === 'string')
-        ) {
-          key = 'S_' + sanitizeKey(value);
-          formattedValue = `'${escapeStringLiteral(value.toString().trim(), "'")}'`;
-        }
+      if (type === 'number' || (unionTypes.includes('number') && typeof value === 'number')) {
+        key = 'N_' + sanitizeKey(value);
+        formattedValue = toNumericLiteral(value);
+      } else if (
+        type === 'string' ||
+        (unionTypes.includes('string') && typeof value === 'string')
+      ) {
+        key = 'S_' + sanitizeKey(value);
+        formattedValue = `'${escapeStringLiteral(value.toString().trim(), "'")}'`;
+      }
 
-        return key && formattedValue ? `${key} = ${formattedValue}` : null;
-      })
-      .filter(Boolean)
-      .join(',\n    ') + ','
-  );
+      return key && formattedValue ? `${key} = ${formattedValue}` : null;
+    })
+    .filter(Boolean);
+
+  return requireEnumMembers(members, values, type).join(',\n    ') + ',';
 };
 
 // Builds the body of a `type X = ...` declaration, e.g. "'foo' | 'bar'".
@@ -42,7 +46,10 @@ export const convertToUnion = (values: any[], type: string): string => {
   const literals = values
     .map((value) => {
       if (type === 'number' || (unionTypes.includes('number') && typeof value === 'number')) {
-        return toNumericLiteral(value) ?? null;
+        // null and booleans are valid literal types, and were written before.
+        return value === null || typeof value === 'boolean'
+          ? `${value}`
+          : (toNumericLiteral(value) ?? null);
       }
       if (type === 'string' || (unionTypes.includes('string') && typeof value === 'string')) {
         return `'${escapeStringLiteral(value.toString().trim(), "'")}'`;

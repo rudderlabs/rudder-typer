@@ -5,6 +5,8 @@ import { Generator, GeneratorClient } from '../gen.js';
 import {
   escapeStringLiteral,
   getEnumPropertyTypes,
+  isInt64,
+  requireEnumMembers,
   sanitizeEnumKey,
   sanitizeKey,
   toNumericLiteral,
@@ -165,30 +167,31 @@ export const android: Generator<
 };
 
 const convertToEnum = (values: any[], type: string) => {
-  return (
-    values
-      .map((value) => {
-        let key, formattedValue;
+  const members = values
+    .map((value) => {
+      let key, formattedValue;
 
-        if (type === 'String' || typeof value === 'string') {
-          key = 'S_' + sanitizeKey(value);
-          formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`; // String values
-        } else if (type === 'Long') {
-          key = 'L_' + sanitizeKey(value);
-          const literal = toNumericLiteral(value);
-          formattedValue = literal && Number(value) % 1 === 0 ? `${literal}L` : literal; // Long values
-        } else if (type === 'Double') {
-          key = 'D_' + sanitizeKey(value);
-          const literal = toNumericLiteral(value);
-          formattedValue = literal && `${literal}D`; // Double values
-        }
+      if (type === 'String' || typeof value === 'string') {
+        key = 'S_' + sanitizeKey(value);
+        formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`; // String values
+      } else if (type === 'Long') {
+        key = 'L_' + sanitizeKey(value);
+        const literal = toNumericLiteral(value);
+        // A fraction or a value past the long range is written as a double.
+        formattedValue = literal && `${literal}${isInt64(value) ? 'L' : 'D'}`;
+      } else if (type === 'Double') {
+        key = 'D_' + sanitizeKey(value);
+        const literal = toNumericLiteral(value);
+        formattedValue = literal && `${literal}D`; // Double values
+      }
 
-        // Values that are neither strings nor finite numbers are dropped.
-        return key && formattedValue ? `${key}(${formattedValue})` : null;
-      })
-      .filter(Boolean)
-      .join(',\n    ') + ';'
-  ); // Join with commas and add semicolon at the end
+      // Values that are neither strings nor finite numbers are dropped.
+      return key && formattedValue ? `${key}(${formattedValue})` : null;
+    })
+    .filter(Boolean);
+
+  // Join with commas and add semicolon at the end
+  return requireEnumMembers(members, values, type).join(',\n    ') + ';';
 };
 
 function defaultPropertyContext(

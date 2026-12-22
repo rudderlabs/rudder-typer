@@ -1,5 +1,10 @@
 import { commentSafe, parse } from '../src/generators/ast';
-import { checkStructure, escapeStringLiteral, toNumericLiteral } from '../src/generators/utils';
+import {
+  checkStructure,
+  escapeStringLiteral,
+  isInt64,
+  toNumericLiteral,
+} from '../src/generators/utils';
 import { convertToEnum, convertToUnion } from '../src/generators/javascript/enums';
 
 // RUD-3604: tracking-plan text must not be able to end a generated comment.
@@ -51,7 +56,42 @@ describe('string literals', () => {
   });
 });
 
+describe('enum members', () => {
+  test('an enum with no usable member stops with a clear error', () => {
+    expect(() => convertToEnum([true, false], 'number')).toThrow(
+      'Enum [true,false] has no values that match its type "number"',
+    );
+  });
+
+  test('the union style keeps null and booleans for a number type', () => {
+    expect(convertToUnion([1, null], 'number')).toBe('1 | null');
+    expect(convertToUnion([true, 2], 'number')).toBe('true | 2');
+  });
+
+  test.each([
+    [1, true],
+    [1e18, true],
+    [-5, true],
+    [1.5, false],
+    [1e21, false],
+    [2 ** 63, false],
+    ['1', false],
+  ])('isInt64(%j) is %j', (value, expected) => {
+    expect(isInt64(value)).toBe(expected);
+  });
+});
+
 describe('checkStructure', () => {
+  test('counts nested block comments in Swift only', () => {
+    const source = "/** a /* it's :) */ b ( */ struct A { }";
+    expect(() => checkStructure('A.swift', source)).not.toThrow();
+    expect(() => checkStructure('A.java', source)).toThrow('is malformed');
+  });
+
+  test('returns the code without comments and string contents', () => {
+    expect(checkStructure('A.java', 'a /* x */ = "y"; // z\nb')).toBe('a  = ""; \nb');
+  });
+
   test('accepts balanced source with brackets inside comments and strings', () => {
     const source = 'class A { /* ) */ String s = "}\\""; char c = \'{\'; // (\n }';
     expect(() => checkStructure('A.java', source)).not.toThrow();

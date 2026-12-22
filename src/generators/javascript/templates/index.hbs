@@ -393,12 +393,12 @@ export interface CustomTypeDefs {
 		{{#if description}}
 		* {{description}}
 		{{/if}}
-		* @typedef {{name}}
+		* @typedef {{commentSafe name}}
 		{{#each properties}}
 			{{!-- Note: this uses whitespace control to "escape" the outer curly braces. --}}
 			{{!-- Note: The backticks enable JSDoc to parse names with spaces (without resorting to square brackets). --}}
 			{{!-- Temporary removed backticks around required names below because of typescript compiler + JSDoc error. Will investigate. --}}
-		* @property {{#if hasEnum}}{ {{~enumName~}} }{{else}}{ {{~type~}} }{{/if}} {{#if isRequired}}{{name}}{{else}}[{{name}}]{{/if}} - {{description}}
+		* @property {{#if hasEnum}}{ {{~enumName~}} }{{else}}{ {{~type~}} }{{/if}} {{#if isRequired}}{{commentSafe name}}{{else}}[{{commentSafe name}}]{{/if}} - {{description}}
 		{{/each}}
 	*/
 	{{/if}}

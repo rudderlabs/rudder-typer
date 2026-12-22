@@ -16,7 +16,7 @@ import { android } from './android/index.js';
 import { Options, SDK, Language } from './options.js';
 import { registerStandardHelpers, generateFromTemplate } from '../templates.js';
 import { Namer, Options as NamerOptions } from './namer.js';
-import { checkStructure } from './utils.js';
+import { checkStructure, escapeStringLiteral, toNumericLiteral } from './utils.js';
 import stringify from 'json-stable-stringify';
 import lodash from 'lodash';
 
@@ -341,9 +341,11 @@ async function runGenerator<
     language: options.client.language,
     sdk: options.client.sdk,
     rudderTyperVersion: options.rudderTyperVersion,
-    trackingPlanURL: trackingPlan.url,
-    trackingPlanId: trackingPlan.id,
-    trackingPlanVersion: trackingPlan.version,
+    // These three are written into string literals, a template literal and,
+    // for the version in JavaScript, bare code. Escape them here for every client.
+    trackingPlanURL: escapeStringLiteral(`${trackingPlan.url}`, '`').replace(/\$\{/g, '\\${'),
+    trackingPlanId: escapeStringLiteral(`${trackingPlan.id}`, '"').replace(/'/g, "\\'"),
+    trackingPlanVersion: toNumericLiteral(Number(trackingPlan.version)) ?? 'undefined',
     tracks: [],
     identify: [],
     page: [],

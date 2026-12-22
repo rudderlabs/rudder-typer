@@ -6,6 +6,8 @@ import { registerPartial } from '../../templates.js';
 import {
   escapeStringLiteral,
   getEnumPropertyTypes,
+  isInt64,
+  requireEnumMembers,
   sanitizeEnumKey,
   sanitizeKey,
   toNumericLiteral,
@@ -175,7 +177,7 @@ export const swift: Generator<
 };
 
 const convertToEnum = (values: any[], type: string) => {
-  return values
+  const members = values
     .map((value) => {
       let key, formattedValue;
 
@@ -184,7 +186,8 @@ const convertToEnum = (values: any[], type: string) => {
         formattedValue = `"${escapeStringLiteral(value.toString().trim(), '"')}"`;
       } else if (type === 'Int') {
         key = 'I_' + sanitizeKey(value);
-        formattedValue = toNumericLiteral(value);
+        // An Int enum cannot hold a fraction or a value past the Int range.
+        formattedValue = isInt64(value) ? toNumericLiteral(value) : undefined;
       } else if (type === 'Decimal') {
         key = 'D_' + sanitizeKey(value);
         formattedValue = toNumericLiteral(value);
@@ -193,8 +196,9 @@ const convertToEnum = (values: any[], type: string) => {
       // Values that are neither strings nor finite numbers are dropped.
       return key && formattedValue ? `case ${key} = ${formattedValue}` : null;
     })
-    .filter(Boolean)
-    .join('\n\t\t');
+    .filter(Boolean);
+
+  return requireEnumMembers(members, values, type).join('\n\t\t');
 };
 
 function defaultPropertyContext(
